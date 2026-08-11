@@ -1,0 +1,62 @@
+# Секреты и локальные данные (никогда не коммитить)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets/
+credentials.json
+
+# База данных и пароли
+users.db
+passwords.txt
+data/
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Go
+go-server/users-api
+go-server/users-api.exe
+*.exe
+*.dll
+*.test
+
+# Docker (локальные артефакты)
+docker-compose.override.yml
+
+# IDE и ОС
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Cursor
+.cursor/
+
+# Логи
+*.log
+logs/

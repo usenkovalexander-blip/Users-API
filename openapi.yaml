@@ -1,0 +1,395 @@
+openapi: 3.1.0
+info:
+  title: Users API
+  version: 1.0.0
+  description: |
+    REST-сервис для управления пользователями.
+
+    Доступен в трёх реализациях с одинаковым контрактом:
+    - **FastAPI** — порт 8000
+    - **Flask** — порт 5000
+    - **Go** — порт 8080
+
+    При создании пользователя к переданным тегам автоматически добавляется тег `new`.
+    Список активных пользователей хранится в памяти (до 5 последних ID) и сбрасывается при перезапуске.
+
+  contact:
+    name: Users API
+  license:
+    name: MIT
+
+servers:
+  - url: http://127.0.0.1:8000
+    description: FastAPI
+  - url: http://127.0.0.1:5000
+    description: Flask
+  - url: http://127.0.0.1:8080
+    description: Go
+
+tags:
+  - name: health
+    description: Проверка состояния сервиса
+  - name: users
+    description: Управление пользователями
+  - name: passwords
+    description: Хранение паролей
+  - name: activity
+    description: Активные пользователи
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Проверка состояния сервиса
+      description: Возвращает статус работоспособности API.
+      responses:
+        "200":
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ok
+
+  /users:
+    post:
+      tags: [users]
+      operationId: createUser
+      summary: Создание пользователя
+      description: |
+        Создаёт нового пользователя с уникальным именем.
+        Если передан `password`, хеш сохраняется в файл `passwords.txt`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+            examples:
+              withPassword:
+                summary: С паролем и тегами
+                value:
+                  name: alice
+                  tags: [vip]
+                  password: secret123
+              minimal:
+                summary: Только имя
+                value:
+                  name: bob
+      responses:
+        "201":
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateUserResponse"
+              example:
+                id: 1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: Пользователь с таким именем уже существует
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: User 'alice' already exists
+        "422":
+          description: Невалидные данные запроса (FastAPI)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /users/{name}:
+    get:
+      tags: [users]
+      operationId: getUserByName
+      summary: Получение пользователя по имени
+      parameters:
+        - $ref: "#/components/parameters/UserName"
+      responses:
+        "200":
+          description: Пользователь найден
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: 1
+                name: alice
+                tags: [vip, new]
+        "404":
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: User 'alice' not found
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /users/{user_id}/password:
+    post:
+      tags: [passwords]
+      operationId: setUserPassword
+      summary: Сохранение пароля пользователя
+      description: Сохраняет или дописывает хеш пароля (PBKDF2-HMAC-SHA256) в `passwords.txt`.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StorePasswordRequest"
+            example:
+              password: new-secret
+      responses:
+        "204":
+          description: Пароль сохранён
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          description: Невалидные данные запроса (FastAPI)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /users/{user_id}/active:
+    post:
+      tags: [activity]
+      operationId: markUserActive
+      summary: Отметить пользователя активным
+      description: |
+        Добавляет ID пользователя в in-memory список активных.
+        Список ограничен 5 записями; при превышении удаляется самый старый ID.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: Пользователь отмечен активным
+        "400":
+          description: Невалидный user_id (Go, Flask)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: invalid user_id
+        "422":
+          description: Невалидный user_id (FastAPI)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /active-users:
+    get:
+      tags: [activity]
+      operationId: listActiveUsers
+      summary: Список активных пользователей
+      description: Возвращает ID последних активных пользователей (до 5).
+      responses:
+        "200":
+          description: Список ID активных пользователей
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActiveUsersResponse"
+              example:
+                user_ids: [1, 3, 5]
+
+components:
+  parameters:
+    UserName:
+      name: name
+      in: path
+      required: true
+      description: Уникальное имя пользователя
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+      example: alice
+
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: Числовой идентификатор пользователя
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+      example: 1
+
+  responses:
+    BadRequest:
+      description: Невалидные данные запроса (Flask, Go)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            invalidJson:
+              summary: Невалидный JSON
+              value:
+                detail: invalid JSON body
+            invalidName:
+              summary: Невалидное имя
+              value:
+                detail: name must be between 1 and 100 characters
+            emptyPassword:
+              summary: Пустой пароль
+              value:
+                detail: password must not be empty
+
+    InternalServerError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            detail: Failed to create user
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+          description: Статус сервиса
+      additionalProperties: false
+
+    CreateUserRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Уникальное имя пользователя
+          example: alice
+        tags:
+          type: array
+          items:
+            type: string
+          default: []
+          description: Список тегов пользователя
+          example: [vip]
+        password:
+          type: [string, "null"]
+          minLength: 1
+          description: Пароль; если указан — сохраняется в файл
+          example: secret123
+      additionalProperties: false
+
+    StorePasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 1
+          description: Новый пароль пользователя
+          example: new-secret
+      additionalProperties: false
+
+    User:
+      type: object
+      required: [id, name, tags]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Идентификатор пользователя
+          example: 1
+        name:
+          type: string
+          description: Имя пользователя
+          example: alice
+        tags:
+          type: array
+          items:
+            type: string
+          description: Теги пользователя (включая автоматически добавленный `new`)
+          example: [vip, new]
+      additionalProperties: false
+
+    CreateUserResponse:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: ID созданного пользователя
+          example: 1
+      additionalProperties: false
+
+    ActiveUsersResponse:
+      type: object
+      required: [user_ids]
+      properties:
+        user_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: ID активных пользователей (до 5)
+          example: [1, 3, 5]
+      additionalProperties: false
+
+    ErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          description: Описание ошибки
+          example: User 'alice' not found
+      additionalProperties: false
+
+    ValidationErrorResponse:
+      description: Формат ошибок валидации FastAPI (HTTP 422)
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            $ref: "#/components/schemas/ValidationErrorItem"
+      additionalProperties: false
+
+    ValidationErrorItem:
+      type: object
+      required: [type, loc, msg, input]
+      properties:
+        type:
+          type: string
+          description: Тип ошибки валидации
+        loc:
+          type: array
+          items:
+            type: [string, integer]
+          description: Путь к полю с ошибкой
+        msg:
+          type: string
+          description: Сообщение об ошибке
+        input:
+          description: Переданное значение
+      additionalProperties: true

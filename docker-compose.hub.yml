@@ -1,0 +1,41 @@
+# Запуск с готовых образов Docker Hub (без локальной сборки).
+# 1. Замените YOUR_USERNAME на ваш логин Docker Hub.
+# 2. Убедитесь, что образы опубликованы (см. README → Docker Hub).
+# 3. docker compose -f docker-compose.hub.yml pull
+# 4. docker compose -f docker-compose.hub.yml up -d
+
+services:
+  fastapi:
+    image: YOUR_USERNAME/users-api-fastapi:1.0.0
+    ports:
+      - "8000:8000"
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - users-data:/data
+    restart: unless-stopped
+
+  flask:
+    image: YOUR_USERNAME/users-api-flask:1.0.0
+    ports:
+      - "5000:5000"
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - users-data:/data
+    command: flask --app flask_api run --host 0.0.0.0 --port 5000
+    restart: unless-stopped
+
+  go:
+    image: YOUR_USERNAME/users-api-go:1.0.0
+    ports:
+      - "8080:8080"
+    environment:
+      DATA_DIR: /data
+      PORT: "8080"
+    volumes:
+      - users-data:/data
+    restart: unless-stopped
+
+volumes:
+  users-data:
